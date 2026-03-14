@@ -139,7 +139,11 @@ if [ -n "$MISSING_LIBS" ]; then
         fi
     fi
     # Re-check for any remaining issues
-    MISSING_LIBS=$(ldd "$INSTALL_DIR/snapclient" | grep "not found")
+    # NOTE: ldconfig indexes by ELF SONAME, not filename, so the symlink won't
+    # appear in the cache. We must use LD_LIBRARY_PATH to force the linker to
+    # search the directory directly and find the symlink by filename.
+    export LD_LIBRARY_PATH=/usr/local/lib
+    MISSING_LIBS=$(LD_LIBRARY_PATH=/usr/local/lib ldd "$INSTALL_DIR/snapclient" | grep "not found")
     if [ -n "$MISSING_LIBS" ]; then
         log_warn "Some library dependencies are missing:"
         echo "$MISSING_LIBS"
@@ -263,6 +267,11 @@ BINARY="$INSTALL_DIR/snapclient"
 DEVICE="$FINAL_DEVICE"
 LOG_FILE="/tmp/snapclient.log"
 
+# Required for libFLAC symlink: ldconfig ignores symlinks whose filename
+# doesn't match the library's ELF SONAME, so we must tell the linker to
+# search the directory directly.
+export LD_LIBRARY_PATH=/usr/local/lib
+
 # Add tcp:// prefix if not already a URI
 case "\$SERVER_INPUT" in
     *://*) SERVER_URI="\$SERVER_INPUT" ;;
@@ -296,7 +305,7 @@ echo "Stopping Squeezelite for 5 seconds to test Snapclient..."
 pcp slk > /dev/null 2>&1
 sleep 1
 
-timeout 5s $INSTALL_DIR/snapclient -s "$FINAL_DEVICE" "tcp://$USER_HOST" > /tmp/snap_test.log 2>&1
+LD_LIBRARY_PATH=/usr/local/lib timeout 5s $INSTALL_DIR/snapclient -s "$FINAL_DEVICE" "tcp://$USER_HOST" > /tmp/snap_test.log 2>&1
 EXIT_CODE=$?
 
 pcp sls > /dev/null 2>&1
